@@ -1,0 +1,11 @@
+runtime/
+.tmp/
+__pycache__/
+*.pyc
+.env*
+*.local
+*.log
+*.zip
+.DS_Store
+credentials*
+*token*
