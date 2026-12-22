@@ -4,9 +4,9 @@
 
 ## 始め方
 
-このリポジトリの **Code → Download ZIP** から一式を取得し、普段使う本人のアカウントで始めます。受け取ったZIPがある場合はそのまま使えます。
+下の起動文を開き、リンクを含めて全文をコピーしてAIに送ります。GitHubへのログインは不要です。AIからリポジトリを開けない場合は、[一式をダウンロード](https://github.com/takamyonnn/muse-auto-setup/archive/refs/heads/main.zip)して使えます。
 
-|使う環境|最初の操作|起動文|
+|使う環境|ZIPを使う場合|起動文|
 |---|---|---|
 |Codexから本人のパソコンを操作|ZIPを展開し、フォルダをCodexで開きます。|[PROMPT-CODEX.txt](PROMPT-CODEX.txt) の全文を送る|
 |Museだけで進める|MuseにZIPを添付します。|[PROMPT-MUSE.txt](PROMPT-MUSE.txt) の全文を送る|
@@ -28,4 +28,4 @@
 
 [進捗の記録と再開](docs/OPERATIONS.md) · [本人ごとの設定方法](docs/PERSONAL.md) · [工程ごとの実行指示](docs/MAP.md) · [スライドごとの参照先](docs/PAGES.md) · [プログラムを使わない手順](docs/MANUAL.md) · [LINE接続](docs/BEEPER.md) · [困ったとき](docs/TROUBLESHOOTING.md) · [検証範囲](docs/VALIDATION.md)
 
-利用者ごとに新しい設定場所を使います。取得した履歴や作業後のフォルダは配布せず、配る場合は元のZIPを利用してください。リポジトリは非公開です。
+利用者ごとに新しい設定場所を使います。取得した履歴や作業後のフォルダは配布せず、配る場合は元のZIPを利用してください。このリポジトリは公開されています。個人の履歴や認証情報をここにアップロードしないでください。
