@@ -26,7 +26,7 @@ def rows(obj):
     items=obj.get('items') if isinstance(obj,dict) else obj
     if not isinstance(items,list) or any(not isinstance(r,dict) for r in items):raise Unavailable('形式が異なります')
     return items
-def check(phase,read=get):
+def check(phase,read=get,identity=False):
     if phase not in ('accounts','chats','messages'):raise Unavailable('accounts / chats / messages から選択')
     a=[a for a in rows(read('/v1/accounts')) if (a.get('network') or (a.get('bridge') or {}).get('type') or '').strip().lower()=='line' and a.get('accountID') and a.get('status','connected')=='connected']
     if len(a)!=1:raise Unavailable('LINE接続が未確認または複数あります')
@@ -38,9 +38,9 @@ def check(phase,read=get):
     if phase=='chats':return 'LINE chat '+str(len(valid))
     cid=valid[0]['id']
     messages=rows(read('/v1/chats/'+urllib.parse.quote(cid,safe='')+'/messages'))
-    if not any(m.get('id') and m.get('timestamp') and m.get('accountID')==aid and m.get('chatID')==cid for m in messages):
+    if not any(m.get('id') and m.get('timestamp') and (m.get('text') or '').strip() and m.get('accountID')==aid and m.get('chatID')==cid for m in messages):
         raise Unavailable('同じLINEトークのメッセージが確認できません')
-    return 'LINE message 1'
+    return (aid,cid) if identity else 'LINE message 1'
 if __name__=='__main__':
     try:print(check(sys.argv[1] if len(sys.argv)==2 else ''))
     except Unavailable as e:sys.exit(str(e))

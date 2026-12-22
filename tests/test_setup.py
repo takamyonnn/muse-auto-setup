@@ -1,107 +1,243 @@
-"""No network, no real accounts. The fixture ledger lives only in a temporary directory."""
+"""Offline checks with invented conversations, settings and simulated app responses."""
 from pathlib import Path
 from contextlib import redirect_stdout
-import datetime as dt
-import unittest, json, sys, io, tempfile, shutil, re
+from datetime import date
+import unittest, json, sys, io, tempfile, re, zipfile, hashlib
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import guide as g
 import line_check as line
+import personal as p
+import import_line
 import guards
+
+
+def role(title='予約照会', ref='T001'):
+    return dict(name=title, refs=[ref], request=title+'の依頼', output=title+'の案内', exclude='送信禁止',reason='直近も継続')
+
 
 class TestSetup(unittest.TestCase):
     def setUp(self):
-        t=tempfile.TemporaryDirectory()
-        self.addCleanup(t.cleanup)
-        self.tmp=Path(t.name)
-        x=patch.multiple(g,WORK=self.tmp,STATE=self.tmp/'progress.json')
-        x.start();self.addCleanup(x.stop)
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp=Path(tmp.name)
+        home=patch.object(g,'HOME',self.tmp/'runtime')
+        home.start()
+        self.addCleanup(home.stop)
+        self.f=g.HOME/'private'
+
     def call(self,*args):
         buf=io.StringIO()
-        with redirect_stdout(buf):g.run(list(args))
+        with redirect_stdout(buf):
+            g.main(list(args))
         return buf.getvalue()
-    def state(self):return json.loads(g.STATE.read_text())
-    def test_all_modes(self):
-        for profile,size in [('studio',114),('general',109)]:
-            for mode in ['codex','muse']:
-                with self.subTest(mode=mode,profile=profile):
-                    sub=self.tmp/mode/profile
-                    with patch.multiple(g,WORK=sub,STATE=sub/'progress.json'):
-                        self.call('start',mode,profile)
-                        plan=g.build(profile)
-                        self.assertEqual(len(plan),size)
-                        fixture=dt.datetime(2031,1,1,tzinfo=dt.timezone.utc)
-                        for idx,(i,row) in enumerate(plan.items()):
-                            self.assertEqual(self.state()['active'],i)
-                            fmt=row['format'].replace('件数','1').replace('担当数',str(len(g.ROLES[profile]))).replace('C識別番号','C%03d'%idx)
-                            when=fixture+dt.timedelta(days=idx*2)
-                            fmt=fmt.replace('次回ISO日時',(when+dt.timedelta(hours=1)).isoformat()).replace('予約実行ISO日時',(when-dt.timedelta(hours=1)).isoformat())
-                            if i=='52a':fmt='tool remote hashes31'
-                            self.call('verify',i)
-                            with patch.object(g,'now',return_value=when):
-                                self.call('pass',i,*fmt.split())
-                        self.assertEqual(len(self.state()['results']),size)
-                        self.assertIn('対象工程の確認終了',self.call('report'))
-    def test_no_skip_or_bare_success(self):
-        self.call('start','codex','studio')
-        for args in [('pass','01a','screen','checked'),('verify','03a'),('na','01a','no-device')]:
-            with self.assertRaises(ValueError):self.call(*args)
-        self.call('verify','01a')
-        with self.assertRaises(ValueError):self.call('pass','01a','done')
-        self.assertEqual(self.state()['active'],'01a')
-    def test_hold_resume_switch(self):
-        self.call('start','muse','studio')
-        self.call('verify','01a');self.call('existing','01a','tool','checked')
-        self.call('hold','01b','auth')
-        self.assertEqual(self.state()['active'],'02a')
+
+    def save(self,name,obj):
+        (self.f/(name+'.json')).write_text(json.dumps(obj))
+
+    def state(self):
+        return json.loads((g.HOME/'progress.json').read_text())
+
+    def ok(self,k):
+        return self.call('pass',k,k+'の実物を開き元の依頼と照合')
+
+    def setup_jobs(self,*names,mode='codex',alt=False):
+        self.call('start',mode)
+        self.ok('01a')
+        self.opt=dict(target='本人用',request='受付を整備',modules={m:dict(source='直近の依頼',purpose=m+'の調整',tool='本人の環境') for m in names})
+        if alt:self.opt.update(alternative_approved=True,alternative='本人の管理表')
+        self.save('scope',self.opt)
+        self.ok('01b')
+        self.ok('03a')
+
+    def history(self):
+        for k in ('16a','17a','18i'):self.ok(k)
+        d=date.fromisoformat(self.state()['end'])
+        self.inv=dict(history_allowed=True,boundary='許可された全件',start=str(p.window(d)), end=str(d),
+                      enumerated=True,ids=['T001','T002'],total=2,checked=[],pending=['T001','T002'],counts={})
+        self.save('history',self.inv)
+        self.ok('19a')
+        self.folder=self.f/'history'
+        self.folder.mkdir()
+        for key in self.inv['ids']:
+            (self.folder/(key+'.jsonl')).write_text(json.dumps(dict(day=str(d),who='self',text='空き枠の案内')))
+        self.inv.update(checked=self.inv['ids'],pending=[],counts={'T001':1,'T002':1})
+        self.save('history',self.inv)
+
+    def activate(self):
+        self.history()
+        self.ok('19b')
+        self.save('review',dict(T001=dict(kind='active',work='受付業務',basis='予約依頼の継続'),T002=dict(kind='private')))
+        self.ok('20a')
+        self.ok('20b')
+
+    def test_end_to_end_ten(self):
+        self.setup_jobs('line','chats')
+        self.activate()
+        self.save('roles',[role('担当'+str(i)) for i in range(10)])
+        self.ok('30a')
+        for i in range(1,11):
+            k='31-%02d'%i
+            self.call('existing' if i<4 else 'pass',k,'再表示して内容を照合 '+k,'--chat','C'+str(i))
+        self.ok('31z')
+        self.ok('32a')
+        final=self.ok('64a')
+        self.assertIn('新規 7 再利用 3 未確認 0',final)
+        self.assertIsNone(g.current(self.state()))
+
+    def test_muse_other_job_no_padding(self):
+        self.setup_jobs('chats',mode='muse',alt=True)
+        self.save('roles',[role('応募への返信','ALT')])
+        text=self.ok('30a')
+        self.assertIn('応募への返信',text)
+        self.assertNotIn('予約照会',text)
+        self.assertIn('31z',self.call('pass','31-01','新規の応募窓口を再度開いた','--chat','A1'))
+        self.ok('31z')
+        self.ok('32a')
+        self.assertNotIn('未完了',self.ok('64a'))
+
+    def test_auth_continues_and_switch(self):
+        self.setup_jobs('line','chats','mail','reply',mode='muse')
+        self.ok('16a')
+        self.assertIn('10a',self.call('hold','17a','auth'))
+        self.ok('10a')
+        self.ok('22a')
+        self.assertIsNone(g.current(self.state()))
+        self.assertIn('未完了',self.call('report'))
+        with self.assertRaises(ValueError): self.ok('30a')
         self.call('switch','codex')
-        self.assertEqual(self.state()['mode'],'codex')
-        self.call('resume','01b')
-        self.assertEqual(self.state()['active'],'01b')
-        self.assertEqual(self.state()['results']['01a']['status'],'existing')
-        with self.assertRaises(ValueError):self.call('start','codex','general')
-    def test_auth_dependency(self):
-        plan=g.build('studio')
-        results={k:dict(status='done') for k in list(plan)[:list(plan).index('17a')]}
-        results['17a']=dict(status='hold',reason='auth')
-        self.assertEqual(g.selection(plan,results),'18a')
-        for k in ['18a','18b','18c']:results[k]=dict(status='done')
-        self.assertNotEqual(g.selection(plan,results),'18d')
-        self.assertEqual(g.status({'results':results},plan,'18d')[0],'前提待ち')
-        self.assertEqual(g.status({'results':results},plan,'52a')[0],'未着手')
-        self.assertEqual(g.status({'results':results},plan,'30a')[0],'未着手')
-    def test_duplicate_chats(self):
-        s=dict(profile='studio',results={'31-01':dict(proof=['screen','opened','scope','C01'])})
-        with self.assertRaises(ValueError):g.evidence(s,g.build('studio')['31-02'],['tool','opened','scope','C01'])
-    def test_wrong_dates(self):
-        s=dict(profile='studio',results={})
-        with self.assertRaises(ValueError):g.evidence(s,g.build('studio')['34a'],['tool','one','enabled','2000-03-02T00:00:00Z'])
-        s['results']['34a']=dict(proof=['screen','one','enabled','2026-02-02T00:00:00Z'])
-        with self.assertRaises(ValueError):g.evidence(s,g.build('studio')['34c'],['tool','automatic','2026-02-01T00:00:00Z'])
-    def test_na_video(self):
-        plan=g.build('general')
-        s=dict(profile='general',results={'59b':dict(status='na'),'60a':dict(status='done')})
-        self.assertEqual(g.status(s,plan,'60b')[0],'未着手')
-        with self.assertRaises(ValueError):g.evidence(s,plan['60b'],['screen','played','8s','vertical'])
-    def test_missing_auth_remains_incomplete(self):
-        self.call('start','muse','general');self.call('hold','01a','offline')
-        self.assertIn('未完了',self.call('report'));self.assertIn('保留',self.call('report'))
-    def test_real_assets_and_corruption(self):
-        dest=self.tmp/'library'
-        self.assertIn('31枠',self.call('copy-assets',str(dest)))
-        with self.assertRaises(ValueError):self.call('copy-assets',str(dest))
-        row=g.build('studio')['52a']
-        g.evidence(dict(profile='studio'),row,['local',str(dest)])
-        (dest/'girls/girl-01/01.jpg').write_bytes(b'broken fixture')
-        with self.assertRaises(ValueError):g.evidence(dict(profile='studio'),row,['local',str(dest)])
-    def test_links_and_files(self):
-        for row in g.PLAN:self.assertTrue((g.ROOT/row['file']).is_file())
-        for pattern in ['*.md','*.html']:
-            for f in g.ROOT.rglob(pattern):
-                if 'runtime' in f.parts:continue
-                for ref in re.findall(r'\]\(([^)]+)\)|(?:href|src)="([^"]+)"',f.read_text()):
-                    url=''.join(ref)
-                    if not url.startswith(('https://','#')):self.assertTrue((f.parent/url).exists(),(f,url))
+        self.assertIn('codex 17a',self.call('resume','17a'))
+
+    def test_line_dependency(self):
+        self.setup_jobs('line','reply','slides')
+        s=self.state()
+        s['scope']['modules']['reply']['uses_line']=True
+        g.save(s)
+        self.assertIn('48a',self.call('hold','16a','permission'))
+        with self.assertRaises(ValueError):self.ok('22a')
+
+    def test_incomplete_history(self):
+        self.setup_jobs('line','chats')
+        self.history()
+        for field,bad in [('pending',['T002']),('checked',['T002']),('counts',dict(T001=2,T002=1)),('total',3),('start','2000-01-01'),('history_allowed',False)]:
+            self.save('history',dict(self.inv,**{field:bad}))
+            with self.assertRaises(ValueError):self.ok('19b')
+        self.save('history',self.inv)
+        (self.folder/'T001.jsonl').unlink()
+        with self.assertRaises(ValueError):self.ok('19b')
+
+    def test_review_required(self):
+        self.setup_jobs('line','chats')
+        self.history()
+        self.ok('19b')
+        self.save('review',dict(T001=dict(kind='unknown')))
+        with self.assertRaises(ValueError):self.ok('20a')
+        self.save('review',dict(T001=dict(kind='unknown'),T002=dict(kind='private')))
+        self.ok('20a')
+        self.ok('20b')
+        self.save('roles',[role()])
+        with self.assertRaises(ValueError):self.ok('30a')
+
+    def test_duplicate_and_invalid_jobs(self):
+        self.setup_jobs('line','chats')
+        self.activate()
+        for roles in [[],[role(),role()],[role(ref='T002')],[role(str(i)+'担当') for i in range(11)]]:
+            self.save('roles',roles)
+            with self.assertRaises(ValueError):self.ok('30a')
+        self.save('roles',[role(),role('精算業務')])
+        self.ok('30a')
+        with self.assertRaises(ValueError):self.ok('31-01')
+        self.call('existing','31-01','一覧で予約担当を確認しました','--chat','C01')
+        with self.assertRaises(ValueError):self.call('pass','31-02','一覧で精算担当を確認しました','--chat','C01')
+        self.call('redo','19a')
+        self.assertNotIn('roles',self.state())
+        self.assertNotIn('31-01',self.state()['done'])
+
+    def test_no_default(self):
+        self.setup_jobs('files')
+        self.assertEqual(set(x['module'] for x in g.plan(self.state())),{'core','files'})
+        self.opt['modules']['social']=dict(source='採用稿',purpose='募集案の作成',tool='投稿アプリ')
+        self.save('scope',self.opt)
+        self.call('expand')
+        self.assertIn('38a',self.ok('12a'))
+
+    def test_wait_for_slides(self):
+        self.setup_jobs('slides','image')
+        with self.assertRaises(ValueError):self.ok('48a')
+        self.assertIn('52a',self.call('hold','48a','material'))
+        self.call('resume','48a')
+        spec=dict(tool='普段のツール',reader='利用者',purpose='料金比較',layout='右に料金',typography='太字の見出し',
+                  spacing='余白広め',images='店舗写真',omit='前置き',change='新料金',examples=[dict(alias='春の案内',opened=False,observed='本文を閲覧')])
+        self.save('design',spec)
+        with self.assertRaises(ValueError):self.ok('48a')
+        spec['examples'][0]['opened']=True
+        self.save('design',spec)
+        self.ok('48a')
+        self.ok('49a')
+        self.ok('50a')
+        self.assertIn('52a',self.ok('51a'))
+
+    def test_schedule_requires_request(self):
+        with self.assertRaises(ValueError):self.setup_jobs('schedule')
+        self.opt['schedule_requested']=True
+        self.opt['modules']['schedule'].update(when='営業日の9時JST',destination='本人宛',quiet='変化なし')
+        self.save('scope',self.opt)
+        for k in ('01b','03a','33a','34a','34b'):self.ok(k)
+        self.assertIn('未完了',self.call('hold','34c','scheduled'))
+        with self.assertRaises(ValueError):self.ok('64a')
+
+    def test_no_skip(self):
+        self.call('start','muse')
+        with self.assertRaises(ValueError):self.call('pass','01a','完了')
+        with self.assertRaises(ValueError):self.ok('03a')
+        with self.assertRaises(ValueError):self.call('start','codex')
+        with patch.object(line,'check') as probe:
+            with self.assertRaises(ValueError):self.call('probe','18i')
+            probe.assert_not_called()
+
+    def test_probe(self):
+        self.setup_jobs('line')
+        self.ok('16a')
+        self.ok('17a')
+        with patch.object(line,'check',side_effect=[('L','x'),('L','y')]):
+            with self.assertRaises(ValueError):self.call('probe','18i')
+        with patch.object(line,'check',return_value=('L','x')):
+            self.assertIn('19a',self.call('probe','18i'))
+
+    def test_window_and_filter(self):
+        d=date(2024,4,30)
+        self.assertEqual(p.window(d),date(2024,2,29))
+        self.assertEqual(p.window(date(2026,1,31)),date(2025,11,30))
+        rows=import_line.parse(['2024/02/28','9:00\t同僚\t前日','2024/02/29(木)','9:00\t本人\t確認','続き','2024/04/30','11:30\t同僚\t返信','2024/05/01','10:00\t同僚\t期間外'],'本人',p.window(d),d)
+        self.assertEqual([r['who'] for r in rows],['self','other'])
+        self.assertEqual(rows[0]['text'],'確認\n続き')
+        with self.assertRaises(ValueError):import_line.parse(['形式不明'],'本人',p.window(d),d)
+
+    def test_local_import(self):
+        self.setup_jobs('line')
+        self.history()
+        self.inv.update(checked=['T002'],pending=['T001'])
+        self.save('history',self.inv)
+        (self.f/'exports').mkdir()
+        (self.f/'self.txt').write_text('本人')
+        (self.f/'exports/T001.txt').write_text(self.inv['end']+'\n10:00\t本人\t確認')
+        (self.folder/'T001.jsonl').unlink()
+        with redirect_stdout(io.StringIO()):import_line.run('T001')
+        with self.assertRaises(FileExistsError):import_line.run('T001')
+        with self.assertRaises(ValueError):self.ok('19b')
+
+    def test_guide_and_slides(self):
+        self.call('check')
+        for file,number in [('Muse-Guide',15),('Muse-Guide-Full',87)]:
+            with zipfile.ZipFile(g.ROOT/('docs/'+file+'.pptx')) as z:
+                self.assertEqual(len([x for x in z.namelist() if re.fullmatch(r'ppt/slides/slide\d+.xml',x)]),number)
+                if number==87:
+                    hashes={hashlib.sha256(z.read(x)).hexdigest() for x in z.namelist() if x.startswith('ppt/media/')}
+                    self.assertTrue(all(r['sha256'] in hashes for r in json.loads((g.ROOT/'assets/catalog.json').read_text())))
+        for f in g.ROOT.rglob('*.md'):
+            if 'runtime' in f.parts or '.git' in f.parts:continue
+            for url in re.findall(r'\]\(([^)]+)\)',f.read_text()):
+                if not url.startswith('https://'):self.assertTrue((f.parent/url).exists(),str(f)+url)
     def test_line_read_only(self):
         paths=[]
         def read(p):
@@ -116,7 +252,6 @@ class TestSetup(unittest.TestCase):
     def test_wrong_network_and_false_success(self):
         for a in [[],[dict(network='X',accountID='x')],[dict(network='LINE',accountID='l',status='disconnected')],[dict(network='LINE',accountID='l')]*2]:
             with self.assertRaises(line.Unavailable):line.check('messages',lambda _:a)
-        with self.assertRaises(ValueError):g.evidence(dict(profile='studio'),g.build('studio')['18i'],['api','LINE','message','0'])
     def test_other_conversation(self):
         seq=iter([[dict(network='LINE',accountID='L',status='connected')],[dict(id='A',accountID='L')],[dict(id='x',accountID='L',chatID='B',timestamp='2026-01-01')]])
         with self.assertRaises(line.Unavailable):line.check('messages',lambda _:next(seq))
@@ -135,20 +270,3 @@ class TestSetup(unittest.TestCase):
         with self.assertRaises(FileExistsError):pick.run(['O11',str(out)])
         with self.assertRaises(ValueError):pick.choose('G99')
         self.assertIsNone(pick.choose('random')[0]['same_as'])
-    def test_probe_records_only_success(self):
-        self.call('start','muse','studio')
-        with patch.object(line,'check') as guard:
-            with self.assertRaises(ValueError):self.call('probe','18i')
-            guard.assert_not_called()
-        s=self.state()
-        for k in list(g.build('studio')):
-            if k=='18i':break
-            s['results'][k]=dict(status='done',proof=['test'])
-        s['active']='18i';g.save(s)
-        with patch.object(line,'check',side_effect=line.Unavailable('empty')):
-            with self.assertRaises(ValueError):self.call('probe','18i')
-        self.assertNotIn('18i',self.state()['results'])
-        with patch.object(line,'check',return_value='LINE message 1'):
-            self.call('probe','18i')
-        self.assertEqual(self.state()['results']['18i']['proof'],['api','LINE','message','1'])
-if __name__=='__main__':unittest.main()

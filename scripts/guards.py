@@ -2,12 +2,12 @@
 def allowed(*,free=False,auto_charge=True,within_quota=False):
     return free is True and auto_charge is False and within_quota is True
 
-def classify(events,seen):
+def classify(events,seen,remind_after=None):
     # Caller commits returned keys only after the internal handoff succeeds.
     updates=set(seen);output=[]
     for e in events:
         if e.get('replied') or not (e.get('action') or e.get('approved')): continue
-        label='承認済み未送信' if e.get('approved') else '24時間超' if e.get('hours',0)>=24 else '要対応'
+        label='承認済み未送信' if e.get('approved') else '再確認' if remind_after is not None and e.get('hours',0)>=remind_after else '要対応'
         k=(e['service'],e['key'],label)
         if k not in updates:
             output.append(k);updates.add(k)
