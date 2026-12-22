@@ -39,7 +39,7 @@ def scope(folder, available):
     require(isinstance(selected, dict) and set(selected) <= available - {'core'}, '分類を確認してください')
     for job in selected.values():
         fields(job, 'source purpose tool')
-    for child, parent in [('booking', 'calendar'), ('library', 'files')]:
+    for child, parent in [('booking', 'calendar'), ('library', 'files'), ('sync','calendar'), ('dispatch','chats')]:
         require(child not in selected or parent in selected, child + 'には' + parent + 'が必要です')
     if 'chats' in selected and 'line' not in selected:
         fields(data, 'alternative')
@@ -60,6 +60,8 @@ def inventory(folder, anchor):
     fields(data, 'boundary')
     require(data.get('history_allowed') is True, '履歴取得の範囲と保存許可を確認してください')
     require(data['start'] == str(window(anchor)) and data['end'] == str(anchor), '2か月の対象期間を確認してください')
+    import audit
+    audit.history(data)
     ids = data['ids']
     require(data.get('enumerated') is True and isinstance(ids, list) and ids and
             all(isinstance(k, str) and re.fullmatch(r'T[0-9]{3,}', k) for k in ids)
@@ -68,7 +70,10 @@ def inventory(folder, anchor):
 
 
 def archive(folder, inventory):
+    import audit
+    start=audit.history(inventory)
     ids = inventory['ids']
+    require(set(inventory.get('coverage',{}))==set(ids)==set(inventory['counts']),'期間の根拠か対象範囲が不足しています')
     require(inventory.get('pending') == [] and sorted(inventory['checked']) == sorted(ids),
             '未取得か期間を未確認のトークがあります')
     root = folder / 'history'
@@ -78,14 +83,17 @@ def archive(folder, inventory):
         f = root / (key + '.jsonl')
         require(f.is_file() and not f.is_symlink(), key + ' の保存ファイルがありません')
         count = 0
+        days=[]
         with f.open(encoding='utf-8') as stream:
             for row in stream:
                 obj = json.loads(row)
                 day = date.fromisoformat(obj['day']).isoformat()
-                require(inventory['start'] <= day <= inventory['end'] and obj['who'] in ('self','other','system')
+                days.append(day)
+                require(start <= day <= inventory['end'] and obj['who'] in ('self','other','system')
                         and isinstance(obj['text'], str) and obj['text'].strip(), key + ' の期間・発言形式を確認してください')
                 count += 1
         require(count and count == inventory['counts'][key], key + ' の件数が一致しません')
+        audit.boundary(inventory,key,days)
         files[key] = digest(f)
     return files
 

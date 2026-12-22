@@ -1,9 +1,11 @@
-# Codexで進める
+# Codexで本人の画面を操作する
 
-本人の端末で対象のMuseを開き、設定、接続、サブチャット一覧を画面で確認します。実行できる操作はCodexが担当し、Museに任せる場合は現在の1件だけを伝え、結果の画面をCodex側でも確認します。
+[起動文](PROMPT-CODEX.txt) の全文を本人から受け取る方法が基本です。すでに同じ依頼と許可を受けている場合、もう一度貼ってもらう必要はありません。リンクだけを開いた場合は、本人が許可した範囲で進めてください。
 
-1. [共通ルール](rules/POLICY.md) を読み、今回の依頼と照らします。新しい人には専用の作業場所を用意します。依頼がすでに具体的ならヒアリングは省きます。
-2. Python 3.9以上と本人だけの保存場所があれば [操作方法](docs/OPERATIONS.md) に沿って `python3 scripts/guide.py start codex` を実行します。続きなら `next` から始めます。実行できない環境では [手順一覧](docs/MANUAL.md) を使い、同じ確認を本人用のメモに残します。
-3. [本人ごとの設定](docs/PERSONAL.md) に従い、本人が使う言葉、道具、実際の仕事を反映します。LINEの保存と担当作成が依頼されていれば両方を選びます。確認した操作だけを記録し、次の1件を続けます。
-4. 本人確認が必要ならその理由を短く知らせ、独立した工程に移ります。再開時は前の作業を重ねて実行せず、設定先を再確認します。ほかに進める仕事がなくなるまで続けます。
-5. 完了時は使えるものと開き方を返します。待ちが残った場合は、どこまでできていて何がそろえば続けられるかを添えます。
+1. [実行書の全文](https://raw.githubusercontent.com/takamyonnn/muse-auto-setup/main/RUNBOOK.md) を最初に読みます。途中で途切れたら [分割版の先頭](https://raw.githubusercontent.com/takamyonnn/muse-auto-setup/main/reader/01.md) から末尾の番号を02〜09に変えて不足分を開きます。未読のまま実行を始めません。
+2. 許可を受けた端末で実行書を確認し、[操作方法](docs/OPERATIONS.md) と [確認記録の書き方](docs/EVIDENCE.md) に従います。Pythonを使う場合は最初に check を実行し、初回は start codex、続きは next です。Museに1件ずつ依頼し、画面で結果を照合します。Pythonが使えない場合は実行書に沿い本人用の記録へ移ります。
+3. 標準の起動文では共通設定、原画像の保存、LINEの読み取り・保存、担当チャット作成が対象です。本人が追加・変更した依頼も1件ずつ追跡します。対象や期間を都合よく狭めません。
+4. [画像専用ZIP](https://codeload.github.com/takamyonnn/muse-auto-setup/zip/refs/heads/photos-only) か [個別の原画像](https://raw.githubusercontent.com/takamyonnn/muse-auto-setup/main/assets/ORIGINALS.md) で31点を照合します。実際に開けなければ不足分を明記します。埋め合わせの再生成は禁止です。
+5. 実行するのは前提が整った先頭の1件です。実物を開き直して記録するまで次に進みません。本人確認などの保留時のみ依存しない1件を進めます。依頼の全項目と詳細01〜64の確認表を照合し、実行できた範囲を報告します。
+
+[本人別の記録](docs/PERSONAL.md) ・ [LINEの接続確認](docs/BEEPER.md) ・ [実物の確認方法](docs/CHECKS.md) ・ [復旧方法](docs/TROUBLESHOOTING.md)

@@ -60,7 +60,8 @@ def run(key):
     me = (private/'self.txt').read_text().strip()
     p.require(me and '\n' not in me,'本人の表示名を確認してください')
     with source.open(encoding='utf-8-sig') as f:
-        rows = parse(f,me,p.window(end),end)
+        import audit
+        rows = parse(f,me,date.fromisoformat(audit.history(inv)),end)
     folder = private/'history'
     p.require(not folder.is_symlink(),'保存先を確認してください')
     folder.mkdir(exist_ok=True)

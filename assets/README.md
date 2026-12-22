@@ -1,5 +1,7 @@
 # 素材の索引
 
+[写真だけのZIPを開く](https://codeload.github.com/takamyonnn/muse-auto-setup/zip/refs/heads/photos-only) ・ [個別URLとSHA-256](ORIGINALS.md)
+
 Canvaの書き出しに含まれるJPEGをそのまま使います。連番はページ内の左から右です。G04-04は元の配置どおりG04-03と同一です。V01は動画のコンタクトシートです。素材を外部公開したり、第三者が使える素材集として再配布したりする場合は所有者に利用範囲を確認してください。
 
 [ブラウザで一覧を見る](index.html)にはZIPを展開してください。GitHubでは下のファイル名から開けます。

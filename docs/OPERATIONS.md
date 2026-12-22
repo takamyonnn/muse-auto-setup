@@ -11,7 +11,7 @@ python3 scripts/guide.py check
 python3 scripts/guide.py start codex
 ```
 
-Museで始める場合は最後を `python3 scripts/guide.py start muse` にします。初回は01aが出ます。実物を開いて確認したら、確認した場所と結果を8〜220字で記録します。以下の例は、実際に確認した内容で置き換えます。
+Museで始める場合は最後を `python3 scripts/guide.py start muse` にします。初回は01aが出ます。先に [実行書](../RUNBOOK.md) を読み、[確認記録](EVIDENCE.md) に従って自動作成されたaudit.jsonを埋めます。実物を開いて確認したら、確認した場所と結果を8〜220字で記録します。以下の例は、実際に確認した内容で置き換えます。
 
 ```sh
 python3 scripts/guide.py pass 01a '本人のメイン画面で既存の担当と予約一覧を照合'
@@ -48,5 +48,7 @@ python3 scripts/guide.py existing 31-01 '一覧から既存の予約担当を再
 3. 画面と保存内容を見比べ、送信者、期間、欠け、件数を確認します。確認後にhistory.jsonを更新し、次のトークに移ります。期間外を含む一時ファイルは本人の保存方針に従います。
 
 ## 原画像の取り出し
+
+02aで `python3 scripts/originals.py` を実行すると、ローカルの配布物から `private/originals/` へ番号別にコピーし、一致を調べます。異なる内容の既存画像は上書きしません。保存した画像を表示して確かめます。個別に保存する場合は [原画像専用ZIP](https://codeload.github.com/takamyonnn/muse-auto-setup/zip/refs/heads/photos-only) のJPEGを同じ場所に置けます。
 
 `python3 scripts/pick.py G02-01` で場所を表示します。末尾に新規のJPEG保存先を付けると改変せずコピーし、内容の一致を確認します。番号は [素材一覧](../assets/README.md) から選びます。
